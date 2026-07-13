@@ -9,6 +9,7 @@ import { apiRequest } from '@/utils/api';
 import { useFocusEffect } from 'expo-router';
 import { FontAwesome6 } from '@expo/vector-icons';
 import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as XLSX from 'xlsx';
 
 interface OrderInfo {
@@ -79,10 +80,19 @@ export default function DataScreen() {
       const file = result.assets[0];
       const fileUri = file.uri;
 
-      // Read file
-      const response = await fetch(fileUri);
-      const blob = await response.blob();
-      const arrayBuffer = await blob.arrayBuffer();
+      // Read file using expo-file-system (React Native compatible)
+      const base64Data = await (FileSystem as any).readAsStringAsync(fileUri, {
+        encoding: (FileSystem as any).EncodingType.Base64,
+      });
+
+      // Convert base64 to ArrayBuffer
+      const binaryStr = atob(base64Data);
+      const bytes = new Uint8Array(binaryStr.length);
+      for (let i = 0; i < binaryStr.length; i++) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      const arrayBuffer = bytes.buffer;
+
       const workbook = XLSX.read(arrayBuffer, { type: 'array' });
 
       const sheetName = workbook.SheetNames[0];
