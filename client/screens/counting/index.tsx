@@ -130,9 +130,16 @@ export default function CountingScreen() {
       // Find order from backend
       try {
         const res = await apiRequest<{ success: boolean; orders: OrderInfo[] }>('/orders');
-        const order = res.orders.find((o: OrderInfo) => o.name === orderName);
+        // Case-insensitive match for order name
+        const order = res.orders.find(
+          (o: OrderInfo) => o.name.toLowerCase() === orderName.toLowerCase()
+        );
         if (!order) {
-          Alert.alert('未找到货单', `货单"${orderName}"不存在，请先导入数据`);
+          const availableNames = res.orders.map((o: OrderInfo) => o.name).join(', ');
+          Alert.alert(
+            '未找到货单',
+            `货单"${orderName}"不存在，请先导入数据。\n${res.orders.length > 0 ? `已有货单: ${availableNames}` : '暂无任何货单'}`
+          );
           setScannerInput('');
           return;
         }

@@ -42,8 +42,26 @@ export async function getAllUsers(): Promise<UserInfo[]> {
   return (data as unknown as UserInfo[]) || [];
 }
 
-// 删除用户
+// 删除用户（先删除关联数据）
 export async function deleteUser(userId: number): Promise<void> {
+  // 1. 删除用户的操作日志
+  await client.from('operation_logs').delete().eq('user_id', userId);
+
+  // 2. 删除用户创建的货单下的扫码记录
+  const { data: orders } = await client
+    .from('shipment_orders')
+    .select('id')
+    .eq('created_by', userId);
+  if (orders && orders.length > 0) {
+    const orderIds = orders.map((o: { id: number }) => o.id);
+    await client.from('scan_records').delete().in('order_id', orderIds);
+    await client.from('barcodes').delete().in('order_id', orderIds);
+  }
+
+  // 3. 删除用户的货单
+  await client.from('shipment_orders').delete().eq('created_by', userId);
+
+  // 4. 删除用户本身
   const { error } = await client.from('users').delete().eq('id', userId);
   if (error) throw new Error(`删除用户失败: ${error.message}`);
 }
