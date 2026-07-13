@@ -486,28 +486,33 @@ export default function DataScreen() {
 
               {/* Barcode Stats Table */}
               <View style={styles.tableHeader}>
-                <Text style={[styles.tableCell, { flex: 2 }]}>条码</Text>
-                <Text style={styles.tableCell}>扫码数</Text>
-                <Text style={styles.tableCell}>导入数</Text>
-                <Text style={styles.tableCell}>差异</Text>
+                <Text style={[styles.tableHeaderText, { flex: 2.5 }]}>条码</Text>
+                <Text style={[styles.tableHeaderText, { flex: 1 }]}>扫码数</Text>
+                <Text style={[styles.tableHeaderText, { flex: 1 }]}>导入数</Text>
+                <Text style={[styles.tableHeaderText, { flex: 1 }]}>差异</Text>
               </View>
               <FlatList
                 data={displayStats}
                 keyExtractor={(item) => item.barcode}
                 renderItem={({ item }) => (
-                  <View>
+                  <View style={{ marginBottom: 8 }}>
                     <TouchableOpacity
-                      style={[styles.tableRow, item.has_diff && styles.tableRowDiff]}
+                      style={[
+                        styles.tableRow,
+                        item.has_diff ? styles.tableRowDiff : styles.tableRowNormal
+                      ]}
                       onPress={() => handleExpandBarcode(item.barcode)}
                     >
-                      <Text style={[styles.tableCellText, { flex: 2 }, item.has_diff && styles.diffText]}>
+                      <Text style={[styles.tableCellText, { flex: 2.5, textAlign: 'left' }, item.has_diff && styles.diffText]}>
                         {item.barcode}
                       </Text>
-                      <Text style={[styles.tableCellText, item.has_diff && styles.diffText]}>
+                      <Text style={[styles.tableCellText, { flex: 1, textAlign: 'center' }, item.has_diff && styles.diffText]}>
                         {item.total_count}
                       </Text>
-                      <Text style={styles.tableCellText}>{item.import_quantity}</Text>
-                      <Text style={[styles.tableCellText, item.has_diff && styles.diffText]}>
+                      <Text style={[styles.tableCellText, { flex: 1, textAlign: 'center' }]}>
+                        {item.import_quantity}
+                      </Text>
+                      <Text style={[styles.tableCellText, { flex: 1, textAlign: 'center' }, item.has_diff && styles.diffText]}>
                         {item.diff > 0 ? `+${item.diff}` : item.diff}
                       </Text>
                     </TouchableOpacity>
@@ -916,33 +921,36 @@ const styles = StyleSheet.create({
   },
   tableHeader: {
     flexDirection: 'row',
-    backgroundColor: '#F0F2F5',
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 4,
+    backgroundColor: '#1E3A5F',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 12,
     gap: 8,
   },
-  tableCell: {
-    fontSize: 12,
+  tableHeaderText: {
+    fontSize: 14,
     fontWeight: '700',
-    color: '#64748B',
+    color: '#FFFFFF',
     textAlign: 'center',
   },
   tableRow: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
-    padding: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F0F2F5',
+    backgroundColor: '#F8FAFC',
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 8,
     gap: 8,
+  },
+  tableRowNormal: {
+    backgroundColor: '#F8FAFC',
   },
   tableRowDiff: {
     backgroundColor: '#FEF2F2',
   },
   tableCellText: {
-    fontSize: 13,
+    fontSize: 14,
     color: '#1E293B',
-    textAlign: 'center',
+    fontWeight: '500',
   },
   diffText: {
     color: '#EF4444',
