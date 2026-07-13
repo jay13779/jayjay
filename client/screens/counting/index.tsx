@@ -116,63 +116,33 @@ export default function CountingScreen() {
     const barcode = rawInput.trim();
     if (!barcode) return;
 
-    // If not locked, parse as order-box format
-    // Smart matching: try different split points to find matching order
-    // e.g. "A123-3-6" could be order="A123-3" box="6" or order="A123" box="3-6"
+    // If not locked, parse as order-barcode format
     if (!isLocked) {
-      const dashIndex = barcode.indexOf('-');
-      if (dashIndex === -1) {
+      const parts = barcode.split('-');
+      if (parts.length < 2) {
         Alert.alert('格式错误', '货单条码格式为"货单-箱号"，例如 C302-6');
         setScannerInput('');
         return;
       }
+      const orderName = parts[0];
+      const boxNumber = parts.slice(1).join('-');
 
+      // Find order from backend
       try {
         const res = await apiRequest<{ success: boolean; orders: OrderInfo[] }>('/orders');
-        if (res.orders.length === 0) {
-          Alert.alert('未找到货单', '暂无任何货单，请先导入数据');
-          setScannerInput('');
-          return;
-        }
-
-        // Try matching from longest possible order name to shortest
-        let matchedOrder: OrderInfo | null = null;
-        let matchedBoxNumber = '';
-
-        // Find all dash positions
-        const dashPositions: number[] = [];
-        for (let i = 0; i < barcode.length; i++) {
-          if (barcode[i] === '-') dashPositions.push(i);
-        }
-
-        // Try each dash position from right to left (longest order name first)
-        for (let i = dashPositions.length - 1; i >= 0; i--) {
-          const pos = dashPositions[i];
-          const candidateName = barcode.substring(0, pos);
-          const candidateBox = barcode.substring(pos + 1);
-
-          const order = res.orders.find(
-            (o: OrderInfo) => o.name.toLowerCase() === candidateName.toLowerCase()
-          );
-          if (order) {
-            matchedOrder = order;
-            matchedBoxNumber = candidateBox;
-            break;
-          }
-        }
-
-        if (!matchedOrder) {
+        // Case-insensitive match for order name
+        const order = res.orders.find(
+          (o: OrderInfo) => o.name.toLowerCase() === orderName.toLowerCase()
+        );
+        if (!order) {
           const availableNames = res.orders.map((o: OrderInfo) => o.name).join(', ');
           Alert.alert(
             '未找到货单',
-            `无法匹配货单，请检查条码是否正确。\n已有货单: ${availableNames}`
+            `货单"${orderName}"不存在，请先导入数据。\n${res.orders.length > 0 ? `已有货单: ${availableNames}` : '暂无任何货单'}`
           );
           setScannerInput('');
           return;
         }
-
-        const order = matchedOrder;
-        const boxNumber = matchedBoxNumber;
 
         // Load order barcodes
         const barcodeRes = await apiRequest<{ success: boolean; barcodes: { barcode: string }[] }>(
