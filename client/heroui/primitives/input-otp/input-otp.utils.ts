@@ -22,9 +22,8 @@ export const REGEXP_ONLY_DIGITS_AND_CHARS = '^[a-zA-Z0-9]+$';
  */
 export function defaultPasteTransformer(maxLength: number) {
   return (pasted: string): string => {
-    // Match exactly maxLength digits, not preceded or followed by another digit
-    // eslint-disable-next-line @coze-arch/no-regexp-lookbehind -- Expo/React Native template, runs on Hermes (supports lookbehind)
-    const otpRegex = new RegExp(`(?<!\\d)(\\d{${maxLength}})(?!\\d)`);
+    // Match exactly maxLength digits
+    const otpRegex = new RegExp(`(\\d{${maxLength}})`);
     const match = pasted.match(otpRegex);
 
     return match?.[1] ?? '';
