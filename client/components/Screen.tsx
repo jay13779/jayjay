@@ -105,15 +105,15 @@ const KeyboardAwareScrollable = ({
   const commonProps = {
     ...childAttrs,
     contentContainerStyle: enhancedContentStyle,
-    keyboardShouldPersistTaps: childAttrs['keyboardShouldPersistTaps'] ?? 'handled',
-    keyboardDismissMode: childAttrs['keyboardDismissMode'] ?? 'on-drag',
+    keyboardShouldPersistTaps: (childAttrs['keyboardShouldPersistTaps'] ?? 'handled') as 'handled' | 'always' | 'never',
+    keyboardDismissMode: (childAttrs['keyboardDismissMode'] ?? 'on-drag') as 'none' | 'interactive' | 'on-drag',
     enableOnAndroid: true,
     // 类似于原代码中的 setTimeout/scrollToEnd 逻辑，这里设置额外的滚动高度确保输入框可见
     extraHeight: 100,
     // 禁用自带的 ScrollView 自动 inset，由外部 padding 控制
     enableAutomaticScroll: true,
     ...(Platform.OS === 'ios'
-      ? { contentInsetAdjustmentBehavior: childAttrs['contentInsetAdjustmentBehavior'] ?? contentInsetBehaviorIOS }
+      ? { contentInsetAdjustmentBehavior: (childAttrs['contentInsetAdjustmentBehavior'] ?? contentInsetBehaviorIOS) as 'automatic' | 'never' }
       : {}),
   };
 
@@ -126,11 +126,11 @@ const KeyboardAwareScrollable = ({
   }
 
   if (t === FlatList) {
-    return <KeyboardAwareFlatList {...commonProps} />;
+    return <KeyboardAwareFlatList {...commonProps} data={childAttrs['data'] as any} renderItem={childAttrs['renderItem'] as any} />;
   }
 
   if (t === SectionList) {
-    return <KeyboardAwareSectionList {...commonProps} />;
+    return <KeyboardAwareSectionList {...commonProps} sections={childAttrs['sections'] as any} />;
   }
 
   // 理论上不应运行到这里，如果是非标准组件则原样返回，仅修改样式
