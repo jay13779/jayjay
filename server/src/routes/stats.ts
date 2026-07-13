@@ -58,6 +58,7 @@ router.get('/order/:orderId', async (req, res) => {
       success: true,
       order,
       import_total: importTotal,
+      import_barcode_count: importedBarcodes.length,
       scan_total: scanTotal,
       barcode_stats: statsWithDiff.sort((a: { barcode: string }, b: { barcode: string }) => a.barcode.localeCompare(b.barcode)),
     });

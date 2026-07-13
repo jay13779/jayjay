@@ -18,17 +18,26 @@ router.post('/', async (req, res) => {
   }
 });
 
-// POST /api/v1/scans/batch - 批量同步扫码记录
+// POST /api/v1/scans/batch - 批量保存扫码记录（完成点数时调用）
 router.post('/batch', async (req, res) => {
   try {
-    const { records } = req.body;
-    if (!records || !Array.isArray(records)) {
+    const { order_id, order_name, box_number, scans } = req.body;
+    if (!order_id || !order_name || !box_number || !scans || !Array.isArray(scans)) {
       return res.status(400).json({ error: '参数不完整' });
     }
+    // Convert scans to records format
+    const records = scans.map((scan: { barcode: string; scanned_by: number }) => ({
+      order_id,
+      order_name,
+      box_number,
+      barcode: scan.barcode,
+      scanned_by: scan.scanned_by,
+      scanned_at: new Date().toISOString(),
+    }));
     await scanManager.batchCreateScanRecords(records);
-    res.json({ success: true });
+    res.json({ success: true, count: records.length });
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '同步失败';
+    const msg = err instanceof Error ? err.message : '保存失败';
     res.status(500).json({ error: msg });
   }
 });

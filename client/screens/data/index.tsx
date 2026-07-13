@@ -37,16 +37,29 @@ export default function DataScreen() {
   const [orders, setOrders] = useState<OrderInfo[]>([]);
   const [loading, setLoading] = useState(false);
 
+  // Search states
+  const [importSearch, setImportSearch] = useState('');
+  const [statsSearch, setStatsSearch] = useState('');
+
   // Import state
   const [importedData, setImportedData] = useState<{ barcode: string; quantity: number }[]>([]);
   const [showSaveModal, setShowSaveModal] = useState(false);
   const [orderName, setOrderName] = useState('');
   const [showConflictModal, setShowConflictModal] = useState(false);
-  const [conflictOrder, setConflictOrder] = useState<OrderInfo | null>(null);
+
+  // Rename state
+  const [showRenameModal, setShowRenameModal] = useState(false);
+  const [renameOrder, setRenameOrder] = useState<OrderInfo | null>(null);
+  const [newOrderName, setNewOrderName] = useState('');
 
   // Stats state
   const [selectedOrder, setSelectedOrder] = useState<OrderInfo | null>(null);
-  const [stats, setStats] = useState<{ import_total: number; scan_total: number; barcode_stats: BarcodeStat[] } | null>(null);
+  const [stats, setStats] = useState<{
+    import_total: number;
+    import_barcode_count: number;
+    scan_total: number;
+    barcode_stats: BarcodeStat[];
+  } | null>(null);
   const [showDiffOnly, setShowDiffOnly] = useState(false);
   const [expandedBarcode, setExpandedBarcode] = useState<string | null>(null);
   const [boxDetails, setBoxDetails] = useState<BoxDetail[]>([]);
@@ -138,7 +151,7 @@ export default function DataScreen() {
 
     setLoading(true);
     try {
-      const res = await apiRequest<{ success: boolean; error?: string; order?: OrderInfo }>('/orders/import', {
+      const res = await apiRequest<{ success: boolean; error?: string }>('/orders/import', {
         method: 'POST',
         body: JSON.stringify({
           order_name: orderName.trim(),
@@ -175,9 +188,56 @@ export default function DataScreen() {
     if (choice === 'overwrite') {
       await handleSaveImport(true);
     } else {
-      // new - user should change name
       setShowSaveModal(true);
     }
+  };
+
+  // Rename order
+  const handleRename = async () => {
+    if (!renameOrder || !newOrderName.trim()) return;
+    try {
+      await apiRequest(`/orders/${renameOrder.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ name: newOrderName.trim() }),
+      });
+      Alert.alert('成功', '货单已重命名');
+      setShowRenameModal(false);
+      setRenameOrder(null);
+      setNewOrderName('');
+      loadOrders();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '重命名失败';
+      Alert.alert('错误', msg);
+    }
+  };
+
+  // Delete order
+  const handleDeleteOrder = (order: OrderInfo) => {
+    Alert.alert(
+      '确认删除',
+      `确定要删除货单"${order.name}"吗？\n此操作将同时删除该货单下的所有条码和扫码记录。`,
+      [
+        { text: '取消', style: 'cancel' },
+        {
+          text: '删除',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await apiRequest(`/orders/${order.id}`, { method: 'DELETE' });
+              Alert.alert('成功', '货单已删除');
+              loadOrders();
+              if (selectedOrder?.id === order.id) {
+                setSelectedOrder(null);
+                setStats(null);
+              }
+            } catch (err: unknown) {
+              const msg = err instanceof Error ? err.message : '删除失败';
+              Alert.alert('错误', msg);
+            }
+          },
+        },
+      ]
+    );
   };
 
   // Statistics
@@ -191,6 +251,7 @@ export default function DataScreen() {
       const res = await apiRequest<{
         success: boolean;
         import_total: number;
+        import_barcode_count: number;
         scan_total: number;
         barcode_stats: BarcodeStat[];
       }>(`/stats/order/${selectedOrder.id}`);
@@ -222,6 +283,14 @@ export default function DataScreen() {
       // ignore
     }
   };
+
+  // Filter orders by search
+  const filteredImportOrders = orders.filter(o =>
+    o.name.toLowerCase().includes(importSearch.toLowerCase())
+  );
+  const filteredStatsOrders = orders.filter(o =>
+    o.name.toLowerCase().includes(statsSearch.toLowerCase())
+  );
 
   const displayStats = stats?.barcode_stats.filter(s => showDiffOnly ? s.has_diff : true) ?? [];
 
@@ -277,23 +346,56 @@ export default function DataScreen() {
             </View>
           )}
 
-          {/* Order List */}
+          {/* Order List with Search */}
           <Text style={styles.sectionTitle}>已导入货单</Text>
-          {orders.length === 0 ? (
+          <View style={styles.searchBox}>
+            <FontAwesome6 name="magnifying-glass" size={14} color="#94A3B8" />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="搜索货单名称..."
+              placeholderTextColor="#94A3B8"
+              value={importSearch}
+              onChangeText={setImportSearch}
+            />
+            {importSearch.length > 0 && (
+              <TouchableOpacity onPress={() => setImportSearch('')}>
+                <FontAwesome6 name="xmark" size={14} color="#94A3B8" />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {filteredImportOrders.length === 0 ? (
             <View style={styles.emptyCard}>
               <FontAwesome6 name="inbox" size={32} color="#CBD5E1" />
-              <Text style={styles.emptyText}>暂无货单数据</Text>
+              <Text style={styles.emptyText}>
+                {orders.length === 0 ? '暂无货单数据' : '未找到匹配的货单'}
+              </Text>
             </View>
           ) : (
-            orders.map(order => (
+            filteredImportOrders.map(order => (
               <View key={order.id} style={styles.orderCard}>
                 <View style={styles.orderInfo}>
                   <FontAwesome6 name="box" size={16} color="#1E3A5F" />
                   <Text style={styles.orderName}>{order.name}</Text>
                 </View>
-                <Text style={styles.orderDate}>
-                  {new Date(order.created_at).toLocaleDateString()}
-                </Text>
+                <View style={styles.orderActions}>
+                  <TouchableOpacity
+                    style={styles.orderActionBtn}
+                    onPress={() => {
+                      setRenameOrder(order);
+                      setNewOrderName(order.name);
+                      setShowRenameModal(true);
+                    }}
+                  >
+                    <FontAwesome6 name="pen" size={12} color="#1E3A5F" />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.orderActionBtn, styles.deleteBtn]}
+                    onPress={() => handleDeleteOrder(order)}
+                  >
+                    <FontAwesome6 name="trash" size={12} color="#EF4444" />
+                  </TouchableOpacity>
+                </View>
               </View>
             ))
           )}
@@ -303,20 +405,37 @@ export default function DataScreen() {
           {/* Stats Section */}
           <View style={styles.statsSelector}>
             <Text style={styles.selectorLabel}>选择货单</Text>
+            {/* Search Box */}
+            <View style={styles.searchBox}>
+              <FontAwesome6 name="magnifying-glass" size={14} color="#94A3B8" />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="搜索货单名称..."
+                placeholderTextColor="#94A3B8"
+                value={statsSearch}
+                onChangeText={setStatsSearch}
+              />
+              {statsSearch.length > 0 && (
+                <TouchableOpacity onPress={() => setStatsSearch('')}>
+                  <FontAwesome6 name="xmark" size={14} color="#94A3B8" />
+                </TouchableOpacity>
+              )}
+            </View>
+            {/* Order Chips */}
             <View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.orderChips}>
-              {orders.map(order => (
-                <TouchableOpacity
-                  key={order.id}
-                  style={[styles.chip, selectedOrder?.id === order.id && styles.chipActive]}
-                  onPress={() => setSelectedOrder(order)}
-                >
-                  <Text style={[styles.chipText, selectedOrder?.id === order.id && styles.chipTextActive]}>
-                    {order.name}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
+                {filteredStatsOrders.map(order => (
+                  <TouchableOpacity
+                    key={order.id}
+                    style={[styles.chip, selectedOrder?.id === order.id && styles.chipActive]}
+                    onPress={() => setSelectedOrder(order)}
+                  >
+                    <Text style={[styles.chipText, selectedOrder?.id === order.id && styles.chipTextActive]}>
+                      {order.name}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
             </View>
             <TouchableOpacity style={styles.statsBtn} onPress={handleLoadStats}>
               {statsLoading ? (
@@ -332,15 +451,21 @@ export default function DataScreen() {
 
           {stats && (
             <>
-              {/* Summary */}
+              {/* Summary - 3 cards */}
               <View style={styles.summaryRow}>
                 <View style={styles.summaryCard}>
-                  <Text style={styles.summaryLabel}>导入总数</Text>
+                  <Text style={styles.summaryLabel}>导入条码数</Text>
+                  <Text style={styles.summaryValue}>{stats.import_barcode_count}</Text>
+                </View>
+                <View style={styles.summaryCard}>
+                  <Text style={styles.summaryLabel}>总数量</Text>
                   <Text style={styles.summaryValue}>{stats.import_total}</Text>
                 </View>
                 <View style={styles.summaryCard}>
-                  <Text style={styles.summaryLabel}>扫码总数</Text>
-                  <Text style={[styles.summaryValue, { color: stats.scan_total !== stats.import_total ? '#EF4444' : '#10B981' }]}>
+                  <Text style={styles.summaryLabel}>扫描总数</Text>
+                  <Text style={[styles.summaryValue, {
+                    color: stats.scan_total !== stats.import_total ? '#EF4444' : '#10B981'
+                  }]}>
                     {stats.scan_total}
                   </Text>
                 </View>
@@ -459,6 +584,31 @@ export default function DataScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Rename Modal */}
+      <Modal visible={showRenameModal} transparent animationType="slide">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>重命名货单</Text>
+            <TextInput
+              style={styles.modalInput}
+              value={newOrderName}
+              onChangeText={setNewOrderName}
+              placeholder="请输入新名称"
+              placeholderTextColor="#94A3B8"
+              autoFocus
+            />
+            <View style={styles.modalActions}>
+              <TouchableOpacity style={styles.modalBtnCancel} onPress={() => setShowRenameModal(false)}>
+                <Text style={styles.modalBtnCancelText}>取消</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.modalBtnSave} onPress={handleRename}>
+                <Text style={styles.modalBtnSaveText}>确认</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </Screen>
   );
 }
@@ -502,26 +652,27 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   contentContainer: {
-    paddingHorizontal: 20,
-    paddingBottom: 120,
+    padding: 20,
+    paddingBottom: 40,
   },
+  // Import Section
   importCard: {
-    alignItems: 'center',
-    backgroundColor: '#F0F2F5',
+    backgroundColor: '#FFFFFF',
     borderRadius: 20,
-    padding: 28,
-    marginBottom: 16,
-    shadowColor: '#D1D9E6',
-    shadowOffset: { width: 4, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 6,
-    elevation: 4,
+    padding: 24,
+    alignItems: 'center',
+    marginBottom: 20,
+    shadowColor: '#1E3A5F',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    elevation: 3,
   },
   importIcon: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: 'rgba(16,185,129,0.1)',
+    backgroundColor: '#ECFDF5',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
@@ -530,21 +681,21 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: '700',
     color: '#1E293B',
-    marginBottom: 6,
+    marginBottom: 8,
   },
   importDesc: {
     fontSize: 13,
-    color: '#64748B',
+    color: '#94A3B8',
     marginBottom: 20,
   },
   importBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#1E3A5F',
-    borderRadius: 14,
-    paddingVertical: 14,
-    paddingHorizontal: 28,
+    backgroundColor: '#10B981',
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    borderRadius: 12,
   },
   importBtnText: {
     fontSize: 15,
@@ -552,32 +703,24 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   previewCard: {
-    backgroundColor: '#F0F2F5',
+    backgroundColor: '#F8FAFC',
     borderRadius: 16,
     padding: 16,
-    marginBottom: 16,
-    shadowColor: '#D1D9E6',
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 2,
+    marginBottom: 20,
   },
   previewTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#1E293B',
+    color: '#475569',
     marginBottom: 12,
   },
   previewRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     paddingVertical: 6,
-    borderBottomWidth: 0.5,
-    borderBottomColor: 'rgba(0,0,0,0.06)',
   },
   previewBarcode: {
     fontSize: 14,
-    fontWeight: '600',
     color: '#1E293B',
   },
   previewQty: {
@@ -596,68 +739,102 @@ const styles = StyleSheet.create({
     color: '#1E293B',
     marginBottom: 12,
   },
-  emptyCard: {
+  // Search Box
+  searchBox: {
+    flexDirection: 'row',
     alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 12,
+    gap: 10,
+    borderWidth: 1,
+    borderColor: '#E8EBF0',
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 14,
+    color: '#1E293B',
+  },
+  emptyCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
     padding: 32,
-    gap: 12,
+    alignItems: 'center',
   },
   emptyText: {
     fontSize: 14,
     color: '#94A3B8',
+    marginTop: 12,
   },
   orderCard: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#F0F2F5',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
-    padding: 16,
+    padding: 14,
     marginBottom: 8,
-    shadowColor: '#D1D9E6',
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 2,
+    shadowColor: '#1E3A5F',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
   },
   orderInfo: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    flex: 1,
   },
   orderName: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#1E293B',
   },
-  orderDate: {
-    fontSize: 12,
-    color: '#94A3B8',
+  orderActions: {
+    flexDirection: 'row',
+    gap: 8,
   },
+  orderActionBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: '#F0F7FF',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  deleteBtn: {
+    backgroundColor: '#FEF2F2',
+  },
+  // Stats Section
   statsSelector: {
-    backgroundColor: '#F0F2F5',
-    borderRadius: 20,
-    padding: 20,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
     marginBottom: 16,
-    shadowColor: '#D1D9E6',
-    shadowOffset: { width: 4, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 6,
-    elevation: 4,
+    shadowColor: '#1E3A5F',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
   selectorLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#64748B',
+    color: '#475569',
     marginBottom: 10,
   },
   orderChips: {
-    marginBottom: 16,
+    maxHeight: 44,
+    marginBottom: 12,
   },
   chip: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: '#E8EBF0',
+    borderRadius: 20,
+    backgroundColor: '#F0F2F5',
     marginRight: 8,
   },
   chipActive: {
@@ -677,52 +854,52 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     backgroundColor: '#1E3A5F',
-    borderRadius: 14,
-    paddingVertical: 14,
+    borderRadius: 12,
+    paddingVertical: 12,
   },
   statsBtnText: {
     fontSize: 15,
     fontWeight: '700',
     color: '#FFFFFF',
   },
+  // Summary - 3 cards
   summaryRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
     marginBottom: 16,
   },
   summaryCard: {
     flex: 1,
-    backgroundColor: '#F0F2F5',
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 14,
     alignItems: 'center',
-    shadowColor: '#D1D9E6',
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
+    shadowColor: '#1E3A5F',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
     elevation: 2,
   },
   summaryLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748B',
+    fontSize: 11,
+    color: '#94A3B8',
     marginBottom: 6,
   },
   summaryValue: {
-    fontSize: 28,
+    fontSize: 22,
     fontWeight: '800',
-    color: '#1E3A5F',
+    color: '#1E293B',
   },
   diffToggle: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    paddingHorizontal: 16,
+    backgroundColor: '#FFFBEB',
+    borderRadius: 10,
+    paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: 'rgba(245,158,11,0.08)',
+    marginBottom: 16,
     alignSelf: 'flex-start',
-    marginBottom: 12,
   },
   diffToggleActive: {
     backgroundColor: '#F59E0B',
@@ -737,90 +914,85 @@ const styles = StyleSheet.create({
   },
   tableHeader: {
     flexDirection: 'row',
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    backgroundColor: '#1E3A5F',
-    borderRadius: 12,
+    backgroundColor: '#F0F2F5',
+    borderRadius: 10,
+    padding: 12,
     marginBottom: 4,
   },
   tableCell: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#FFFFFF',
-    flex: 1,
+    color: '#64748B',
     textAlign: 'center',
   },
   tableRow: {
     flexDirection: 'row',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    backgroundColor: '#F0F2F5',
-    borderRadius: 10,
-    marginBottom: 4,
+    backgroundColor: '#FFFFFF',
+    padding: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F2F5',
   },
   tableRowDiff: {
-    backgroundColor: 'rgba(239,68,68,0.06)',
+    backgroundColor: '#FEF2F2',
   },
   tableCellText: {
     fontSize: 13,
-    fontWeight: '600',
     color: '#1E293B',
-    flex: 1,
     textAlign: 'center',
   },
   diffText: {
     color: '#EF4444',
-    fontWeight: '700',
+    fontWeight: '600',
   },
   expandSection: {
-    backgroundColor: '#E8EBF0',
-    borderRadius: 10,
-    padding: 10,
+    backgroundColor: '#F8FAFC',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     marginLeft: 20,
-    marginRight: 12,
-    marginBottom: 8,
+    borderLeftWidth: 2,
+    borderLeftColor: '#1E3A5F',
   },
   expandHeader: {
     flexDirection: 'row',
     paddingBottom: 6,
-    borderBottomWidth: 0.5,
-    borderBottomColor: 'rgba(0,0,0,0.1)',
-  },
-  expandRow: {
-    flexDirection: 'row',
-    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
   },
   expandCell: {
     flex: 1,
     fontSize: 12,
     fontWeight: '600',
     color: '#64748B',
-    textAlign: 'center',
   },
+  expandRow: {
+    flexDirection: 'row',
+    paddingVertical: 6,
+  },
+  // Modals
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.4)',
     justifyContent: 'center',
-    paddingHorizontal: 32,
+    paddingHorizontal: 24,
   },
   modalContent: {
-    backgroundColor: '#F0F2F5',
-    borderRadius: 24,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
     padding: 24,
   },
   modalTitle: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontSize: 18,
+    fontWeight: '700',
     color: '#1E293B',
     marginBottom: 16,
     textAlign: 'center',
   },
   modalInput: {
-    backgroundColor: '#E8EBF0',
-    borderRadius: 14,
+    backgroundColor: '#F5F7FA',
+    borderRadius: 12,
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    fontSize: 16,
+    paddingVertical: 12,
+    fontSize: 15,
     color: '#1E293B',
     marginBottom: 20,
   },
@@ -830,26 +1002,26 @@ const styles = StyleSheet.create({
   },
   modalBtnCancel: {
     flex: 1,
-    paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: '#E8EBF0',
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#F0F2F5',
     alignItems: 'center',
   },
   modalBtnCancelText: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#64748B',
   },
   modalBtnSave: {
     flex: 1,
-    paddingVertical: 14,
-    borderRadius: 14,
+    paddingVertical: 12,
+    borderRadius: 12,
     backgroundColor: '#1E3A5F',
     alignItems: 'center',
   },
   modalBtnSaveText: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#FFFFFF',
   },
   conflictDesc: {
@@ -867,8 +1039,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 10,
     paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: '#E8EBF0',
+    borderRadius: 12,
+    backgroundColor: '#F5F7FA',
   },
   conflictBtnText: {
     fontSize: 15,

@@ -46,12 +46,13 @@ export default function CountingScreen() {
   // Sound settings
   const [soundEnabled, setSoundEnabled] = useState(true);
 
-  // Delete mode
-  const [deleteMode, setDeleteMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // Saving state
+  const [isSaving, setIsSaving] = useState(false);
 
   const inputRef = useRef<TextInput>(null);
   const windowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoSubmitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastInputRef = useRef('');
 
   useEffect(() => {
     initSounds();
@@ -122,6 +123,8 @@ export default function CountingScreen() {
       if (parts.length < 2) {
         Alert.alert('格式错误', '货单条码格式为"货单-箱号"，例如 C302-6');
         setScannerInput('');
+        // Keep focus for next scan
+        setTimeout(() => inputRef.current?.focus(), 50);
         return;
       }
       const orderName = parts[0];
@@ -141,6 +144,7 @@ export default function CountingScreen() {
             `货单"${orderName}"不存在，请先导入数据。\n${res.orders.length > 0 ? `已有货单: ${availableNames}` : '暂无任何货单'}`
           );
           setScannerInput('');
+          setTimeout(() => inputRef.current?.focus(), 50);
           return;
         }
 
@@ -157,10 +161,13 @@ export default function CountingScreen() {
         setScanItems([]);
         setScannerInput('');
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        // Keep focus for next scan
+        setTimeout(() => inputRef.current?.focus(), 50);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : '网络错误';
         Alert.alert('错误', msg);
         setScannerInput('');
+        setTimeout(() => inputRef.current?.focus(), 50);
       }
       return;
     }
@@ -168,13 +175,14 @@ export default function CountingScreen() {
     // Locked state - validate barcode
     if (!canScan()) {
       setScannerInput('');
+      setTimeout(() => inputRef.current?.focus(), 50);
       return;
     }
 
     const exists = orderBarcodes.has(barcode);
     if (exists) {
       // Success
-      playSuccessBeep();
+      if (soundEnabled) playSuccessBeep();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const newItem: ScanItem = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -185,69 +193,95 @@ export default function CountingScreen() {
       recordScan();
     } else {
       // Error
-      playErrorAlarm();
+      if (soundEnabled) playErrorAlarm();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       Alert.alert('条码不存在', `条码"${barcode}"不在货单"${currentOrder?.name}"中`);
     }
     setScannerInput('');
-  }, [isLocked, orderBarcodes, currentOrder, canScan, recordScan]);
+    // Keep focus for next scan
+    setTimeout(() => inputRef.current?.focus(), 50);
+  }, [isLocked, orderBarcodes, currentOrder, canScan, recordScan, soundEnabled]);
+
+  // Handle text change with auto-submit (50ms debounce for scanner gun)
+  const handleTextChange = (text: string) => {
+    setScannerInput(text);
+    lastInputRef.current = text;
+
+    // Clear previous timer
+    if (autoSubmitTimerRef.current) {
+      clearTimeout(autoSubmitTimerRef.current);
+    }
+
+    // Set new timer for auto-submit (50ms for scanner gun)
+    if (text.length > 0) {
+      autoSubmitTimerRef.current = setTimeout(() => {
+        // Only submit if input hasn't changed
+        if (lastInputRef.current === text) {
+          handleScan(text);
+        }
+      }, 50);
+    }
+  };
 
   const handleSubmitEditing = () => {
     handleScan(scannerInput);
   };
 
-  // Complete - save scan records
+  // Complete - save scan records (optimized for speed)
   const handleComplete = async () => {
     if (!currentOrder || !currentBox || scanItems.length === 0) {
       Alert.alert('提示', '没有扫码记录需要保存');
       return;
     }
 
+    setIsSaving(true);
     try {
-      // Save each scan record
-      for (const item of scanItems) {
-        await apiRequest('/scans', {
-          method: 'POST',
-          body: JSON.stringify({
-            order_id: currentOrder.id,
-            order_name: currentOrder.name,
-            box_number: currentBox,
+      // Batch save all scan records in one request
+      await apiRequest('/scans/batch', {
+        method: 'POST',
+        body: JSON.stringify({
+          order_id: currentOrder.id,
+          order_name: currentOrder.name,
+          box_number: currentBox,
+          scans: scanItems.map(item => ({
             barcode: item.barcode,
             scanned_by: user?.id,
-          }),
-        });
-      }
+          })),
+        }),
+      });
+
+      const savedCount = scanItems.length;
+      const orderName = currentOrder.name;
+      const boxNumber = currentBox;
+
+      // Reset for next cycle immediately
+      setIsLocked(false);
+      setCurrentOrder(null);
+      setCurrentBox('');
+      setOrderBarcodes(new Set());
+      setScanItems([]);
+      setWindowCount(0);
+      setIsWindowActive(false);
+      setScannerInput('');
 
       Alert.alert(
         '保存成功',
-        `货单: ${currentOrder.name}\n箱号: ${currentBox}\n共保存 ${scanItems.length} 条记录`,
-        [{
-          text: '确定',
-          onPress: () => {
-            // Reset for next cycle
-            setIsLocked(false);
-            setCurrentOrder(null);
-            setCurrentBox('');
-            setOrderBarcodes(new Set());
-            setScanItems([]);
-            setWindowCount(0);
-            setIsWindowActive(false);
-            inputRef.current?.focus();
-          },
-        }]
+        `货单: ${orderName}\n箱号: ${boxNumber}\n共保存 ${savedCount} 条记录`
       );
+
+      // Keep focus for next scan
+      setTimeout(() => inputRef.current?.focus(), 50);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '保存失败';
       Alert.alert('错误', msg);
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  // Delete selected items
-  const handleDeleteSelected = () => {
-    if (selectedIds.size === 0) return;
-    setScanItems(prev => prev.filter(item => !selectedIds.has(item.id)));
-    setSelectedIds(new Set());
-    setDeleteMode(false);
+  // Delete single item
+  const handleDeleteItem = (id: string) => {
+    setScanItems(prev => prev.filter(item => item.id !== id));
   };
 
   // Clear all records for current box
@@ -259,20 +293,9 @@ export default function CountingScreen() {
         style: 'destructive',
         onPress: () => {
           setScanItems([]);
-          setSelectedIds(new Set());
-          setDeleteMode(false);
         },
       },
     ]);
-  };
-
-  const toggleSelectItem = (id: string) => {
-    setSelectedIds(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
   };
 
   const openSettings = () => {
@@ -314,13 +337,13 @@ export default function CountingScreen() {
         <View style={styles.scannerArea}>
           <View style={styles.scannerLabel}>
             <FontAwesome6 name="barcode" size={16} color="#64748B" />
-            <Text style={styles.scannerLabelText}>扫码输入（外接扫码枪）</Text>
+            <Text style={styles.scannerLabelText}>扫码输入（外接扫码枪，自动提交）</Text>
           </View>
           <TextInput
             ref={inputRef}
             style={styles.scannerInput}
             value={scannerInput}
-            onChangeText={setScannerInput}
+            onChangeText={handleTextChange}
             onSubmitEditing={handleSubmitEditing}
             placeholder="扫描货单条码或条码..."
             placeholderTextColor="#94A3B8"
@@ -360,22 +383,6 @@ export default function CountingScreen() {
               <FontAwesome6 name="trash" size={14} color="#EF4444" />
               <Text style={styles.clearBtnText}>清空</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.deleteBtn, deleteMode && styles.deleteBtnActive]}
-              onPress={() => {
-                if (deleteMode && selectedIds.size > 0) {
-                  handleDeleteSelected();
-                } else {
-                  setDeleteMode(!deleteMode);
-                  setSelectedIds(new Set());
-                }
-              }}
-            >
-              <FontAwesome6 name="circle-check" size={14} color={deleteMode ? '#FFF' : '#F59E0B'} />
-              <Text style={[styles.deleteBtnText, deleteMode && styles.deleteBtnTextActive]}>
-                {deleteMode ? (selectedIds.size > 0 ? `删除(${selectedIds.size})` : '选择后删除') : '删除'}
-              </Text>
-            </TouchableOpacity>
           </View>
         )}
 
@@ -387,16 +394,20 @@ export default function CountingScreen() {
               data={scanItems}
               keyExtractor={(item) => item.id}
               renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={[styles.recordItem, selectedIds.has(item.id) && styles.recordItemSelected]}
-                  onPress={() => deleteMode && toggleSelectItem(item.id)}
-                  disabled={!deleteMode}
-                >
-                  <Text style={styles.recordBarcode}>{item.barcode}</Text>
-                  <Text style={styles.recordTime}>
-                    {new Date(item.timestamp).toLocaleTimeString()}
-                  </Text>
-                </TouchableOpacity>
+                <View style={styles.recordItem}>
+                  <View style={styles.recordInfo}>
+                    <Text style={styles.recordBarcode}>{item.barcode}</Text>
+                    <Text style={styles.recordTime}>
+                      {new Date(item.timestamp).toLocaleTimeString()}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.deleteItemBtn}
+                    onPress={() => handleDeleteItem(item.id)}
+                  >
+                    <FontAwesome6 name="xmark" size={14} color="#EF4444" />
+                  </TouchableOpacity>
+                </View>
               )}
               style={styles.recordsList}
             />
@@ -405,9 +416,15 @@ export default function CountingScreen() {
 
         {/* Complete Button */}
         {isLocked && (
-          <TouchableOpacity style={styles.completeBtn} onPress={handleComplete}>
+          <TouchableOpacity
+            style={[styles.completeBtn, isSaving && styles.completeBtnDisabled]}
+            onPress={handleComplete}
+            disabled={isSaving}
+          >
             <FontAwesome6 name="circle-check" size={24} color="#FFF" />
-            <Text style={styles.completeBtnText}>完成点数</Text>
+            <Text style={styles.completeBtnText}>
+              {isSaving ? '保存中...' : '完成点数'}
+            </Text>
           </TouchableOpacity>
         )}
       </ScrollView>
@@ -465,7 +482,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingTop: 56,
-    paddingBottom: 16,
+    paddingBottom: 12,
     backgroundColor: '#F0F2F5',
   },
   headerTitle: {
@@ -481,7 +498,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(30,58,95,0.08)',
+    backgroundColor: '#E8EBF0',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -489,17 +506,25 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   contentContainer: {
-    paddingHorizontal: 20,
-    paddingBottom: 120,
+    padding: 20,
+    paddingBottom: 40,
   },
   scannerArea: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
     marginBottom: 16,
+    shadowColor: '#1E3A5F',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
   scannerLabel: {
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 8,
     gap: 8,
+    marginBottom: 12,
   },
   scannerLabelText: {
     fontSize: 13,
@@ -507,28 +532,24 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   scannerInput: {
-    backgroundColor: '#E8EBF0',
-    borderRadius: 16,
-    paddingHorizontal: 20,
-    paddingVertical: 16,
     fontSize: 18,
-    color: '#1E293B',
     fontWeight: '600',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.6)',
+    color: '#1E293B',
+    backgroundColor: '#F5F7FA',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
   },
   statusCard: {
-    backgroundColor: '#F0F2F5',
-    borderRadius: 20,
-    padding: 20,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
     marginBottom: 16,
-    shadowColor: '#D1D9E6',
-    shadowOffset: { width: 4, height: 4 },
-    shadowOpacity: 0.5,
-    shadowRadius: 6,
-    elevation: 4,
-    borderWidth: 0.5,
-    borderColor: 'rgba(255,255,255,0.5)',
+    shadowColor: '#1E3A5F',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
   statusRow: {
     flexDirection: 'row',
@@ -542,71 +563,57 @@ const styles = StyleSheet.create({
   },
   statusText: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#1E293B',
     flex: 1,
   },
   statusInfo: {
-    marginTop: 12,
-    paddingTop: 12,
+    marginTop: 10,
+    paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(0,0,0,0.06)',
+    borderTopColor: '#F0F2F5',
   },
   statusInfoText: {
     fontSize: 13,
     color: '#64748B',
-    fontWeight: '600',
   },
   limitInfo: {
     fontSize: 12,
     color: '#F59E0B',
-    fontWeight: '600',
     marginTop: 4,
   },
   actionRow: {
     flexDirection: 'row',
-    gap: 12,
+    justifyContent: 'flex-end',
     marginBottom: 16,
   },
   clearBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: 'rgba(239,68,68,0.08)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    backgroundColor: '#FEF2F2',
+    borderRadius: 10,
   },
   clearBtnText: {
     fontSize: 13,
     fontWeight: '600',
     color: '#EF4444',
   },
-  deleteBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: 'rgba(245,158,11,0.08)',
-  },
-  deleteBtnActive: {
-    backgroundColor: '#F59E0B',
-  },
-  deleteBtnText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#F59E0B',
-  },
-  deleteBtnTextActive: {
-    color: '#FFF',
-  },
   recordsSection: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 16,
     marginBottom: 16,
+    shadowColor: '#1E3A5F',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 2,
   },
   recordsTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: '#1E293B',
     marginBottom: 12,
@@ -616,46 +623,50 @@ const styles = StyleSheet.create({
   },
   recordItem: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    backgroundColor: '#F0F2F5',
-    borderRadius: 14,
-    padding: 14,
-    marginBottom: 8,
-    shadowColor: '#D1D9E6',
-    shadowOffset: { width: 2, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 2,
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F0F2F5',
   },
-  recordItemSelected: {
-    backgroundColor: 'rgba(245,158,11,0.15)',
-    borderWidth: 1.5,
-    borderColor: '#F59E0B',
+  recordInfo: {
+    flex: 1,
   },
   recordBarcode: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#1E293B',
   },
   recordTime: {
     fontSize: 12,
     color: '#94A3B8',
+    marginTop: 2,
+  },
+  deleteItemBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#FEF2F2',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   completeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 12,
-    backgroundColor: '#F59E0B',
-    borderRadius: 20,
+    backgroundColor: '#10B981',
+    borderRadius: 16,
     paddingVertical: 20,
     marginTop: 8,
-    shadowColor: '#F59E0B',
+    shadowColor: '#10B981',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
-    elevation: 6,
+    elevation: 4,
+  },
+  completeBtnDisabled: {
+    backgroundColor: '#94A3B8',
   },
   completeBtnText: {
     fontSize: 20,
@@ -668,9 +679,9 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#F0F2F5',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     padding: 24,
   },
   modalHeader: {
@@ -680,32 +691,32 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   modalTitle: {
-    fontSize: 20,
-    fontWeight: '800',
+    fontSize: 18,
+    fontWeight: '700',
     color: '#1E293B',
   },
   modalBody: {
-    gap: 12,
     marginBottom: 24,
   },
   settingLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#64748B',
+    color: '#475569',
+    marginBottom: 8,
+    marginTop: 12,
   },
   settingInput: {
-    backgroundColor: '#E8EBF0',
-    borderRadius: 14,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
     fontSize: 16,
+    backgroundColor: '#F5F7FA',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     color: '#1E293B',
-    fontWeight: '600',
   },
   settingHint: {
     fontSize: 12,
     color: '#94A3B8',
-    marginTop: 4,
+    marginTop: 12,
   },
   modalFooter: {
     flexDirection: 'row',
@@ -714,25 +725,25 @@ const styles = StyleSheet.create({
   modalCancelBtn: {
     flex: 1,
     paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: '#E8EBF0',
+    borderRadius: 12,
+    backgroundColor: '#F0F2F5',
     alignItems: 'center',
   },
   modalCancelText: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#64748B',
   },
   modalSaveBtn: {
     flex: 1,
     paddingVertical: 14,
-    borderRadius: 14,
+    borderRadius: 12,
     backgroundColor: '#1E3A5F',
     alignItems: 'center',
   },
   modalSaveText: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '600',
     color: '#FFFFFF',
   },
 });
