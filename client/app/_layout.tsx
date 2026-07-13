@@ -1,30 +1,19 @@
-import { Stack } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { LogBox } from 'react-native';
-import Toast from 'react-native-toast-message';
-import { Provider } from '@/components/Provider';
-
 import '../global.css';
-
-LogBox.ignoreLogs([
-  "TurboModuleRegistry.getEnforcing(...): 'RNMapsAirModule' could not be found",
-  // 添加其它想暂时忽略的错误或警告信息
-]);
+import { Stack } from 'expo-router';
+import { AuthProvider } from '@/contexts/AuthContext';
+import { Provider } from '@/components/Provider';
+import { WebOnlyColorSchemeUpdater } from '@/components/ColorSchemeUpdater';
 
 export default function RootLayout() {
   return (
     <Provider>
-      <Stack
-        screenOptions={{
-          animation: 'slide_from_right',
-          gestureEnabled: true,
-          gestureDirection: 'horizontal',
-          headerShown: false
-        }}
-      >
-        <Stack.Screen name="index" options={{ title: "" }} />
-      </Stack>
-      <Toast />
+      <AuthProvider>
+        <WebOnlyColorSchemeUpdater />
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="login" />
+        </Stack>
+      </AuthProvider>
     </Provider>
   );
 }
