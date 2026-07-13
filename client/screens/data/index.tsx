@@ -56,6 +56,7 @@ export default function DataScreen() {
   const [selectedOrder, setSelectedOrder] = useState<OrderInfo | null>(null);
   const [stats, setStats] = useState<{
     import_total: number;
+    import_quantity_total: number;
     import_barcode_count: number;
     scan_total: number;
     barcode_stats: BarcodeStat[];
@@ -251,6 +252,7 @@ export default function DataScreen() {
       const res = await apiRequest<{
         success: boolean;
         import_total: number;
+        import_quantity_total: number;
         import_barcode_count: number;
         scan_total: number;
         barcode_stats: BarcodeStat[];
@@ -459,12 +461,12 @@ export default function DataScreen() {
                 </View>
                 <View style={styles.summaryCard}>
                   <Text style={styles.summaryLabel}>总数量</Text>
-                  <Text style={styles.summaryValue}>{stats.import_total}</Text>
+                  <Text style={styles.summaryValue}>{stats.import_quantity_total || stats.import_total}</Text>
                 </View>
                 <View style={styles.summaryCard}>
                   <Text style={styles.summaryLabel}>扫描总数</Text>
                   <Text style={[styles.summaryValue, {
-                    color: stats.scan_total !== stats.import_total ? '#EF4444' : '#10B981'
+                    color: stats.scan_total !== (stats.import_quantity_total || stats.import_total) ? '#EF4444' : '#10B981'
                   }]}>
                     {stats.scan_total}
                   </Text>
@@ -918,6 +920,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     padding: 12,
     marginBottom: 4,
+    gap: 8,
   },
   tableCell: {
     fontSize: 12,
@@ -931,6 +934,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#F0F2F5',
+    gap: 8,
   },
   tableRowDiff: {
     backgroundColor: '#FEF2F2',

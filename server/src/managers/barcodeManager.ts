@@ -75,3 +75,14 @@ export async function getOrderBarcodeTotal(orderId: number): Promise<number> {
   if (error) throw new Error(`统计条码失败: ${error.message}`);
   return count ?? 0;
 }
+
+// 获取货单B列总数量（quantity字段总和）
+export async function getOrderQuantityTotal(orderId: number): Promise<number> {
+  const { data, error } = await client
+    .from('barcodes')
+    .select('quantity')
+    .eq('order_id', orderId);
+  if (error) throw new Error(`统计数量失败: ${error.message}`);
+  if (!data || data.length === 0) return 0;
+  return (data as unknown as { quantity: number }[]).reduce((sum, item) => sum + item.quantity, 0);
+}

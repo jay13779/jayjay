@@ -15,8 +15,11 @@ router.get('/order/:orderId', async (req, res) => {
     const order = orders.find((o: { id: number }) => o.id === orderId);
     if (!order) return res.status(404).json({ error: '货单不存在' });
 
-    // 导入条码总数
+    // 导入条码总数（条数）
     const importTotal = await barcodeManager.getOrderBarcodeTotal(orderId);
+
+    // 导入数量总数（B列quantity总和）
+    const importQuantityTotal = await barcodeManager.getOrderQuantityTotal(orderId);
 
     // 扫码总数
     const scanTotal = await scanManager.countScanRecordsByOrder(orderId);
@@ -58,6 +61,7 @@ router.get('/order/:orderId', async (req, res) => {
       success: true,
       order,
       import_total: importTotal,
+      import_quantity_total: importQuantityTotal,
       import_barcode_count: importedBarcodes.length,
       scan_total: scanTotal,
       barcode_stats: statsWithDiff.sort((a: { barcode: string }, b: { barcode: string }) => a.barcode.localeCompare(b.barcode)),

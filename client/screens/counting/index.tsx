@@ -212,14 +212,14 @@ export default function CountingScreen() {
       clearTimeout(autoSubmitTimerRef.current);
     }
 
-    // Set new timer for auto-submit (50ms for scanner gun)
+    // Set new timer for auto-submit (100ms for scanner gun)
     if (text.length > 0) {
       autoSubmitTimerRef.current = setTimeout(() => {
         // Only submit if input hasn't changed
         if (lastInputRef.current === text) {
           handleScan(text);
         }
-      }, 50);
+      }, 100);
     }
   };
 
