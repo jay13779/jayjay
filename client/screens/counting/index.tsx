@@ -259,10 +259,6 @@ export default function CountingScreen() {
     }
   };
 
-  const handleSubmitEditing = () => {
-    handleScan(scannerInput);
-  };
-
   // Complete - save scan records (optimized for speed)
   const handleComplete = async () => {
     if (!currentOrder || !currentBox || scanItems.length === 0) {
@@ -380,7 +376,6 @@ export default function CountingScreen() {
             style={styles.scannerInput}
             value={scannerInput}
             onChangeText={handleTextChange}
-            onSubmitEditing={handleSubmitEditing}
             placeholder="扫描货单条码或条码..."
             placeholderTextColor="#94A3B8"
             autoCapitalize="none"
