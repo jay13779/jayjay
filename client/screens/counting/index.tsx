@@ -53,6 +53,7 @@ export default function CountingScreen() {
   const windowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoSubmitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastInputRef = useRef('');
+  const isProcessingRef = useRef(false); // Prevent duplicate processing
 
   useEffect(() => {
     initSounds();
@@ -114,8 +115,14 @@ export default function CountingScreen() {
 
   // Handle scanner input
   const handleScan = useCallback(async (rawInput: string) => {
+    // Set processing flag to prevent duplicate processing
+    isProcessingRef.current = true;
+
     const barcode = rawInput.trim();
-    if (!barcode) return;
+    if (!barcode) {
+      isProcessingRef.current = false;
+      return;
+    }
 
     // If not locked, parse as order-barcode format
     if (!isLocked) {
@@ -124,7 +131,10 @@ export default function CountingScreen() {
         Alert.alert('格式错误', '货单条码格式为"货单-箱号"，例如 C302-6');
         setScannerInput('');
         // Keep focus for next scan
-        setTimeout(() => inputRef.current?.focus(), 50);
+        setTimeout(() => {
+          inputRef.current?.focus();
+          isProcessingRef.current = false;
+        }, 50);
         return;
       }
       const orderName = parts[0];
@@ -144,7 +154,10 @@ export default function CountingScreen() {
             `货单"${orderName}"不存在，请先导入数据。\n${res.orders.length > 0 ? `已有货单: ${availableNames}` : '暂无任何货单'}`
           );
           setScannerInput('');
-          setTimeout(() => inputRef.current?.focus(), 50);
+          setTimeout(() => {
+            inputRef.current?.focus();
+            isProcessingRef.current = false;
+          }, 50);
           return;
         }
 
@@ -162,12 +175,18 @@ export default function CountingScreen() {
         setScannerInput('');
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         // Keep focus for next scan
-        setTimeout(() => inputRef.current?.focus(), 50);
+        setTimeout(() => {
+          inputRef.current?.focus();
+          isProcessingRef.current = false;
+        }, 50);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : '网络错误';
         Alert.alert('错误', msg);
         setScannerInput('');
-        setTimeout(() => inputRef.current?.focus(), 50);
+        setTimeout(() => {
+          inputRef.current?.focus();
+          isProcessingRef.current = false;
+        }, 50);
       }
       return;
     }
@@ -175,7 +194,10 @@ export default function CountingScreen() {
     // Locked state - validate barcode
     if (!canScan()) {
       setScannerInput('');
-      setTimeout(() => inputRef.current?.focus(), 50);
+      setTimeout(() => {
+        inputRef.current?.focus();
+        isProcessingRef.current = false;
+      }, 50);
       return;
     }
 
@@ -199,11 +221,19 @@ export default function CountingScreen() {
     }
     setScannerInput('');
     // Keep focus for next scan
-    setTimeout(() => inputRef.current?.focus(), 50);
+    setTimeout(() => {
+      inputRef.current?.focus();
+      isProcessingRef.current = false;
+    }, 50);
   }, [isLocked, orderBarcodes, currentOrder, canScan, recordScan, soundEnabled]);
 
   // Handle text change with auto-submit (100ms debounce for scanner gun)
   const handleTextChange = (text: string) => {
+    // Ignore if currently processing a scan
+    if (isProcessingRef.current) {
+      return;
+    }
+
     // Ignore empty string changes (caused by clearing input after scan)
     if (text === '' && scannerInput === '') {
       return;
