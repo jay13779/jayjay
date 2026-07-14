@@ -202,8 +202,13 @@ export default function CountingScreen() {
     setTimeout(() => inputRef.current?.focus(), 50);
   }, [isLocked, orderBarcodes, currentOrder, canScan, recordScan, soundEnabled]);
 
-  // Handle text change with auto-submit (50ms debounce for scanner gun)
+  // Handle text change with auto-submit (100ms debounce for scanner gun)
   const handleTextChange = (text: string) => {
+    // Ignore empty string changes (caused by clearing input after scan)
+    if (text === '' && scannerInput === '') {
+      return;
+    }
+
     setScannerInput(text);
     lastInputRef.current = text;
 
@@ -410,6 +415,8 @@ export default function CountingScreen() {
                 </View>
               )}
               style={styles.recordsList}
+              nestedScrollEnabled
+              scrollEnabled={scanItems.length > 5}
             />
           </View>
         )}

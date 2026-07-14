@@ -533,6 +533,8 @@ export default function DataScreen() {
                   </View>
                 )}
                 style={{ maxHeight: 400 }}
+                nestedScrollEnabled
+                scrollEnabled={displayStats.length > 5}
               />
             </>
           )}
