@@ -407,20 +407,18 @@ export default function CountingScreen() {
           )}
         </View>
 
-        {/* Action Buttons */}
-        {isLocked && (
-          <View style={styles.actionRow}>
-            <TouchableOpacity style={styles.clearBtn} onPress={handleClearAll}>
-              <FontAwesome6 name="trash" size={14} color="#EF4444" />
-              <Text style={styles.clearBtnText}>清空</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
         {/* Scan Records List */}
         {scanItems.length > 0 && (
           <View style={styles.recordsSection}>
-            <Text style={styles.recordsTitle}>扫码记录</Text>
+            <View style={styles.recordsHeader}>
+              <Text style={styles.recordsTitle}>扫码记录</Text>
+              {isLocked && (
+                <TouchableOpacity style={styles.clearBtn} onPress={handleClearAll}>
+                  <FontAwesome6 name="trash" size={14} color="#EF4444" />
+                  <Text style={styles.clearBtnText}>清空</Text>
+                </TouchableOpacity>
+              )}
+            </View>
             <FlatList
               data={scanItems}
               keyExtractor={(item) => item.id}
@@ -645,11 +643,16 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
+  recordsHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
   recordsTitle: {
     fontSize: 15,
     fontWeight: '700',
     color: '#1E293B',
-    marginBottom: 12,
   },
   recordsList: {
     maxHeight: 300,
