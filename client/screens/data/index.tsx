@@ -197,7 +197,7 @@ export default function DataScreen() {
   const handleRename = async () => {
     if (!renameOrder || !newOrderName.trim()) return;
     try {
-      await apiRequest(`/orders/${renameOrder.id}`, {
+      await apiRequest(`/orders/${renameOrder.id}/rename`, {
         method: 'PUT',
         body: JSON.stringify({ name: newOrderName.trim() }),
       });
@@ -349,7 +349,12 @@ export default function DataScreen() {
           )}
 
           {/* Order List with Search */}
-          <Text style={styles.sectionTitle}>已导入货单</Text>
+          <View style={styles.sectionHeader}>
+            <Text style={styles.sectionTitle}>已导入货单</Text>
+            <TouchableOpacity onPress={loadOrders} style={styles.refreshBtn}>
+              <FontAwesome6 name="arrows-rotate" size={14} color="#1E3A5F" />
+            </TouchableOpacity>
+          </View>
           <View style={styles.searchBox}>
             <FontAwesome6 name="magnifying-glass" size={14} color="#94A3B8" />
             <TextInput
@@ -374,39 +379,46 @@ export default function DataScreen() {
               </Text>
             </View>
           ) : (
-            filteredImportOrders.map(order => (
-              <View key={order.id} style={styles.orderCard}>
-                <View style={styles.orderInfo}>
-                  <FontAwesome6 name="box" size={16} color="#1E3A5F" />
-                  <Text style={styles.orderName}>{order.name}</Text>
+            <ScrollView style={styles.orderListScroll} nestedScrollEnabled>
+              {filteredImportOrders.map(order => (
+                <View key={order.id} style={styles.orderCard}>
+                  <View style={styles.orderInfo}>
+                    <FontAwesome6 name="box" size={16} color="#1E3A5F" />
+                    <Text style={styles.orderName}>{order.name}</Text>
+                  </View>
+                  <View style={styles.orderActions}>
+                    <TouchableOpacity
+                      style={styles.orderActionBtn}
+                      onPress={() => {
+                        setRenameOrder(order);
+                        setNewOrderName(order.name);
+                        setShowRenameModal(true);
+                      }}
+                    >
+                      <FontAwesome6 name="pen" size={12} color="#1E3A5F" />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.orderActionBtn, styles.deleteBtn]}
+                      onPress={() => handleDeleteOrder(order)}
+                    >
+                      <FontAwesome6 name="trash" size={12} color="#EF4444" />
+                    </TouchableOpacity>
+                  </View>
                 </View>
-                <View style={styles.orderActions}>
-                  <TouchableOpacity
-                    style={styles.orderActionBtn}
-                    onPress={() => {
-                      setRenameOrder(order);
-                      setNewOrderName(order.name);
-                      setShowRenameModal(true);
-                    }}
-                  >
-                    <FontAwesome6 name="pen" size={12} color="#1E3A5F" />
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.orderActionBtn, styles.deleteBtn]}
-                    onPress={() => handleDeleteOrder(order)}
-                  >
-                    <FontAwesome6 name="trash" size={12} color="#EF4444" />
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ))
+              ))}
+            </ScrollView>
           )}
         </ScrollView>
       ) : (
         <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer}>
           {/* Stats Section */}
           <View style={styles.statsSelector}>
-            <Text style={styles.selectorLabel}>选择货单</Text>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.selectorLabel}>选择货单</Text>
+              <TouchableOpacity onPress={loadOrders} style={styles.refreshBtn}>
+                <FontAwesome6 name="arrows-rotate" size={14} color="#1E3A5F" />
+              </TouchableOpacity>
+            </View>
             {/* Search Box */}
             <View style={styles.searchBox}>
               <FontAwesome6 name="magnifying-glass" size={14} color="#94A3B8" />
@@ -747,6 +759,20 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#1E293B',
     marginBottom: 12,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  refreshBtn: {
+    padding: 8,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 8,
+  },
+  orderListScroll: {
+    maxHeight: 300,
   },
   // Search Box
   searchBox: {
