@@ -134,7 +134,7 @@ export default function CountingScreen() {
         setTimeout(() => {
           inputRef.current?.focus();
           isProcessingRef.current = false;
-        }, 50);
+        }, 200);
         return;
       }
       const orderName = parts[0];
@@ -157,7 +157,7 @@ export default function CountingScreen() {
           setTimeout(() => {
             inputRef.current?.focus();
             isProcessingRef.current = false;
-          }, 50);
+          }, 200);
           return;
         }
 
@@ -178,7 +178,7 @@ export default function CountingScreen() {
         setTimeout(() => {
           inputRef.current?.focus();
           isProcessingRef.current = false;
-        }, 50);
+        }, 200);
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : '网络错误';
         Alert.alert('错误', msg);
@@ -186,7 +186,7 @@ export default function CountingScreen() {
         setTimeout(() => {
           inputRef.current?.focus();
           isProcessingRef.current = false;
-        }, 50);
+        }, 200);
       }
       return;
     }
@@ -197,7 +197,7 @@ export default function CountingScreen() {
       setTimeout(() => {
         inputRef.current?.focus();
         isProcessingRef.current = false;
-      }, 50);
+      }, 200);
       return;
     }
 
@@ -221,10 +221,11 @@ export default function CountingScreen() {
     }
     setScannerInput('');
     // Keep focus for next scan
+    // Delay resetting isProcessingRef to prevent duplicate scan from onChangeText('')
     setTimeout(() => {
       inputRef.current?.focus();
       isProcessingRef.current = false;
-    }, 50);
+    }, 200);
   }, [isLocked, orderBarcodes, currentOrder, canScan, recordScan, soundEnabled]);
 
   // Handle text change with auto-submit (100ms debounce for scanner gun)
