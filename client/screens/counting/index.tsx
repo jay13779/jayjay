@@ -27,7 +27,7 @@ export default function CountingScreen() {
   const [scannerInput, setScannerInput] = useState('');
   const [currentOrder, setCurrentOrder] = useState<OrderInfo | null>(null);
   const [currentBox, setCurrentBox] = useState('');
-  const [orderBarcodes, setOrderBarcodes] = useState<Set<string>>(new Set());
+  const [orderBarcodes, setOrderBarcodes] = useState<Map<string, number>>(new Map()); // 货单条码及数量
   const [scanItems, setScanItems] = useState<ScanItem[]>([]);
   const [isLocked, setIsLocked] = useState(false);
 
@@ -162,14 +162,17 @@ export default function CountingScreen() {
         }
 
         // Load order barcodes
-        const barcodeRes = await apiRequest<{ success: boolean; barcodes: { barcode: string }[] }>(
+        const barcodeRes = await apiRequest<{ success: boolean; barcodes: { barcode: string; quantity: number }[] }>(
           `/orders/${order.id}/barcodes`
         );
-        const barcodeSet = new Set(barcodeRes.barcodes.map((b: { barcode: string }) => b.barcode));
+        const barcodeMap = new Map<string, number>();
+        barcodeRes.barcodes.forEach((b: { barcode: string; quantity: number }) => {
+          barcodeMap.set(b.barcode, b.quantity);
+        });
 
         setCurrentOrder(order);
         setCurrentBox(boxNumber);
-        setOrderBarcodes(barcodeSet);
+        setOrderBarcodes(barcodeMap);
         setIsLocked(true);
         setScanItems([]);
         setScannerInput('');
@@ -203,6 +206,54 @@ export default function CountingScreen() {
 
     const exists = orderBarcodes.has(barcode);
     if (exists) {
+      // Check if barcode quantity exceeds limit
+      const maxQuantity = orderBarcodes.get(barcode) || 0;
+      const scannedCount = scanItems.filter(item => item.barcode === barcode).length;
+
+      if (maxQuantity > 0 && scannedCount >= maxQuantity) {
+        // Show alert with options
+        Alert.alert(
+          '条码已超出总数',
+          `条码"${barcode}"已达到总数量${maxQuantity}条，是否继续增加？`,
+          [
+            {
+              text: '忽略',
+              style: 'cancel',
+              onPress: () => {
+                // Don't save barcode
+                setScannerInput('');
+                setTimeout(() => {
+                  inputRef.current?.focus();
+                  isProcessingRef.current = false;
+                }, 200);
+              },
+            },
+            {
+              text: '继续增加',
+              style: 'default',
+              onPress: () => {
+                // Save barcode
+                if (soundEnabled) playSuccessBeep();
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                const newItem: ScanItem = {
+                  id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                  barcode,
+                  timestamp: Date.now(),
+                };
+                setScanItems(prev => [...prev, newItem]);
+                recordScan();
+                setScannerInput('');
+                setTimeout(() => {
+                  inputRef.current?.focus();
+                  isProcessingRef.current = false;
+                }, 200);
+              },
+            },
+          ]
+        );
+        return;
+      }
+
       // Success
       if (soundEnabled) playSuccessBeep();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -290,7 +341,7 @@ export default function CountingScreen() {
       setIsLocked(false);
       setCurrentOrder(null);
       setCurrentBox('');
-      setOrderBarcodes(new Set());
+      setOrderBarcodes(new Map());
       setScanItems([]);
       setWindowCount(0);
       setIsWindowActive(false);
