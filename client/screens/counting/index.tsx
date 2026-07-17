@@ -49,9 +49,6 @@ export default function CountingScreen() {
   // Saving state
   const [isSaving, setIsSaving] = useState(false);
 
-  // 超限条码集合（用户已选"增加"的条码，后续不再弹窗）
-  const [exceededBarcodes, setExceededBarcodes] = useState<Set<string>>(new Set());
-
   const inputRef = useRef<TextInput>(null);
   const windowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoSubmitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -178,7 +175,6 @@ export default function CountingScreen() {
         setOrderBarcodes(barcodeMap);
         setIsLocked(true);
         setScanItems([]);
-        setExceededBarcodes(new Set()); // 重置超限标记
         setScannerInput('');
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         // Keep focus for next scan
@@ -210,59 +206,52 @@ export default function CountingScreen() {
 
     const exists = orderBarcodes.has(barcode);
     if (exists) {
-      // Check if barcode quantity exceeds limit
+      // 检查是否超出货单数量（每次超出都弹窗提示）
       const maxQuantity = orderBarcodes.get(barcode) || 0;
       const scannedCount = scanItems.filter(item => item.barcode === barcode).length;
 
       if (maxQuantity > 0 && scannedCount >= maxQuantity) {
-        // 已超出货单数量，判断是否首次超限
-        if (!exceededBarcodes.has(barcode)) {
-          // 首次超限，弹出提示
-          Alert.alert(
-            '数量已够',
-            `条码"${barcode}"已达到总数量${maxQuantity}条，是否继续增加？`,
-            [
-              {
-                text: '取消',
-                style: 'cancel',
-                onPress: () => {
-                  setScannerInput('');
-                  setTimeout(() => {
-                    inputRef.current?.focus();
-                    isProcessingRef.current = false;
-                  }, 200);
-                },
+        Alert.alert(
+          '数量已够',
+          `条码"${barcode}"已达到总数量${maxQuantity}条，是否继续增加？`,
+          [
+            {
+              text: '取消',
+              style: 'cancel',
+              onPress: () => {
+                setScannerInput('');
+                setTimeout(() => {
+                  inputRef.current?.focus();
+                  isProcessingRef.current = false;
+                }, 200);
               },
-              {
-                text: '增加',
-                style: 'default',
-                onPress: () => {
-                  // 保存条码并标记该条码已超限
-                  if (soundEnabled) playSuccessBeep();
-                  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                  const newItem: ScanItem = {
-                    id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-                    barcode,
-                    timestamp: Date.now(),
-                  };
-                  setScanItems(prev => [...prev, newItem]);
-                  setExceededBarcodes(prev => new Set(prev).add(barcode));
-                  recordScan();
-                  setScannerInput('');
-                  setTimeout(() => {
-                    inputRef.current?.focus();
-                    isProcessingRef.current = false;
-                  }, 200);
-                },
+            },
+            {
+              text: '增加',
+              style: 'default',
+              onPress: () => {
+                if (soundEnabled) playSuccessBeep();
+                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                const newItem: ScanItem = {
+                  id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+                  barcode,
+                  timestamp: Date.now(),
+                };
+                setScanItems(prev => [...prev, newItem]);
+                recordScan();
+                setScannerInput('');
+                setTimeout(() => {
+                  inputRef.current?.focus();
+                  isProcessingRef.current = false;
+                }, 200);
               },
-            ]
-          );
-          return;
-        }
-        // 已在超限集合中，直接记录
+            },
+          ]
+        );
+        return;
       }
 
-      // Success
+      // 正常记录扫码
       if (soundEnabled) playSuccessBeep();
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const newItem: ScanItem = {
@@ -273,19 +262,14 @@ export default function CountingScreen() {
       setScanItems(prev => [...prev, newItem]);
       recordScan();
     } else {
-      // Error
-      if (soundEnabled) playErrorAlarm();
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       Alert.alert('条码不存在', `条码"${barcode}"不在货单"${currentOrder?.name}"中`);
     }
     setScannerInput('');
-    // Keep focus for next scan
-    // Delay resetting isProcessingRef to prevent duplicate scan from onChangeText('')
     setTimeout(() => {
       inputRef.current?.focus();
       isProcessingRef.current = false;
     }, 200);
-  }, [isLocked, orderBarcodes, currentOrder, canScan, recordScan, soundEnabled, exceededBarcodes]);
+  }, [isLocked, orderBarcodes, currentOrder, canScan, recordScan, soundEnabled]);
 
   // Handle text change with auto-submit (100ms debounce for scanner gun)
   const handleTextChange = (text: string) => {
@@ -341,8 +325,6 @@ export default function CountingScreen() {
     });
 
     if (exceededList.length > 0) {
-      // 重置超限标记，下次扫码重新计算
-      setExceededBarcodes(new Set());
       const detail = exceededList.map(e => `• ${e.barcode}: 已扫${e.scanned}条, 货单${e.limit}条`).join('\n');
       Alert.alert(
         '数量超出',
@@ -352,8 +334,6 @@ export default function CountingScreen() {
             text: '取消',
             style: 'cancel',
             onPress: () => {
-              // 显式重置超限标记，下次扫码重新弹提示
-              setExceededBarcodes(new Set());
               setScannerInput('');
               setTimeout(() => {
                 inputRef.current?.focus();
@@ -404,7 +384,6 @@ export default function CountingScreen() {
       setCurrentBox('');
       setOrderBarcodes(new Map());
       setScanItems([]);
-      setExceededBarcodes(new Set());
       setWindowCount(0);
       setIsWindowActive(false);
       setScannerInput('');
@@ -438,7 +417,6 @@ export default function CountingScreen() {
         style: 'destructive',
         onPress: () => {
           setScanItems([]);
-          setExceededBarcodes(new Set());
         },
       },
     ]);
