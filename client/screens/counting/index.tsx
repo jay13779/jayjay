@@ -309,23 +309,35 @@ export default function CountingScreen() {
       return;
     }
 
-    // 检查是否有条码超出货单数量
-    const exceededList: { barcode: string; scanned: number; limit: number }[] = [];
-    scanItems.forEach(item => {
-      const maxQty = orderBarcodes.get(item.barcode) || 0;
-      if (maxQty > 0) {
-        const count = scanItems.filter(s => s.barcode === item.barcode).length;
-        if (count > maxQty) {
-          const existing = exceededList.find(e => e.barcode === item.barcode);
-          if (!existing) {
-            exceededList.push({ barcode: item.barcode, scanned: count, limit: maxQty });
-          }
+    // 从数据库获取该货单各条码已保存的扫码数量
+    let dbSavedCounts: Map<string, number> = new Map();
+    try {
+      const res = await fetch(`${process.env.EXPO_PUBLIC_BACKEND_BASE_URL}/api/v1/stats/order/${currentOrder.id}`);
+      const data = await res.json();
+      if (data.barcode_stats) {
+        for (const stat of data.barcode_stats) {
+          dbSavedCounts.set(stat.barcode, stat.total_count || 0);
         }
       }
-    });
+    } catch {
+      // 查询失败时默认数据库数量为0，继续处理
+    }
+
+    // 检查是否有条码超出货单数量（数据库已保存 + 本次扫描 累计对比货单数量）
+    const exceededList: { barcode: string; dbSaved: number; scanned: number; total: number; limit: number }[] = [];
+    const barcodeSet = new Set(scanItems.map(item => item.barcode));
+    for (const barcode of barcodeSet) {
+      const maxQty = orderBarcodes.get(barcode) || 0;
+      const dbSaved = dbSavedCounts.get(barcode) || 0;
+      const scanned = scanItems.filter(s => s.barcode === barcode).length;
+      const total = dbSaved + scanned;
+      if (maxQty > 0 && total > maxQty) {
+        exceededList.push({ barcode, dbSaved, scanned, total, limit: maxQty });
+      }
+    }
 
     if (exceededList.length > 0) {
-      const detail = exceededList.map(e => `• ${e.barcode}: 已扫${e.scanned}条, 货单${e.limit}条`).join('\n');
+      const detail = exceededList.map(e => `• ${e.barcode}: 数据库${e.dbSaved}条 + 本次${e.scanned}条 = ${e.total}条 > 货单${e.limit}条`).join('\n');
       Alert.alert(
         '数量超出',
         `以下条码超出货单数量：\n${detail}\n\n是否确定保存？`,
