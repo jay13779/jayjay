@@ -348,7 +348,19 @@ export default function CountingScreen() {
         '数量超出',
         `以下条码超出货单数量：\n${detail}\n\n是否确定保存？`,
         [
-          { text: '取消', style: 'cancel' },
+          {
+            text: '取消',
+            style: 'cancel',
+            onPress: () => {
+              // 显式重置超限标记，下次扫码重新弹提示
+              setExceededBarcodes(new Set());
+              setScannerInput('');
+              setTimeout(() => {
+                inputRef.current?.focus();
+                isProcessingRef.current = false;
+              }, 200);
+            },
+          },
           {
             text: '保存',
             style: 'destructive',
