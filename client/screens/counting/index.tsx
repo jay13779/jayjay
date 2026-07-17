@@ -341,6 +341,8 @@ export default function CountingScreen() {
     });
 
     if (exceededList.length > 0) {
+      // 重置超限标记，下次扫码重新计算
+      setExceededBarcodes(new Set());
       const detail = exceededList.map(e => `• ${e.barcode}: 已扫${e.scanned}条, 货单${e.limit}条`).join('\n');
       Alert.alert(
         '数量超出',
