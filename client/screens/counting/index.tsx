@@ -310,7 +310,7 @@ export default function CountingScreen() {
     }
 
     // 从数据库获取该货单各条码已保存的扫码数量
-    let dbSavedCounts: Map<string, number> = new Map();
+    const dbSavedCounts: Map<string, number> = new Map();
     try {
       const res = await fetch(`${process.env.EXPO_PUBLIC_BACKEND_BASE_URL}/api/v1/stats/order/${currentOrder.id}`);
       const data = await res.json();
