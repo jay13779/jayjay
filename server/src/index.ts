@@ -7,7 +7,7 @@ import statsRoutes from "./routes/stats.js";
 import logRoutes from "./routes/logs.js";
 
 const app = express();
-const port = process.env.PORT || 9091;
+const port = Number(process.env.PORT) || 9091;
 
 // Middleware
 app.use(cors());
@@ -26,6 +26,6 @@ app.use('/api/v1/scans', scanRoutes);
 app.use('/api/v1/stats', statsRoutes);
 app.use('/api/v1/logs', logRoutes);
 
-app.listen(port, () => {
-  console.log(`Server listening at http://localhost:${port}/`);
+app.listen(port, '0.0.0.0', () => {
+  console.log(`Server listening at http://0.0.0.0:${port}/`);
 });
